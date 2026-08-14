@@ -10,7 +10,7 @@ A personal, open-source ecosystem of independent apps (finance, school, project
 tracking, FreeCallMe's dashboard, etc.), each usable completely standalone, that also
 expose themselves to a personal AI layer via MCP. **Amber** is the orchestrating
 voice/text agent that knows Johnny and can query or act across every connected app.
-**Lucidity** is the unifying Electron shell that ties the apps together visually and
+**Aperture** is the unifying Electron shell that ties the apps together visually and
 manages device config/sync. Every app can be cloned and run alone by anyone — the
 agent layer is always an opt-in extension, never a dependency.
 
@@ -35,13 +35,13 @@ the loop logic.
 | Name | What it is |
 |---|---|
 | **Amber** | Personal orchestrating agent — voice pipeline, memory, backend-only, no frontend |
-| **Lucidity** | Electron shell app — unifying UI, device-local config store, import/export/sync |
+| **Aperture** | Electron shell app — unifying UI, device-local config store, import/export/sync |
 | **agent-spawner** | Service wrapping `agent-runtime` — decides model tier, routes tasks, tracks cost centrally |
 | **notification-relay** | Push notification fan-out (Redis pub/sub → APNs → iOS) |
 | **finance-agent, school-agent, outpost, freecallme, etc.** | Individual domain apps, each with their own frontend + MCP server |
 
 Naming style for future apps: single clean nouns, consistent with
-Outpost/ThinkTank/Lucidity (Forge, Sentinel, Herald, Atlas, etc. — check for
+Outpost/ThinkTank/Aperture (Forge, Sentinel, Herald, Atlas, etc. — check for
 collisions before assigning).
 
 ## Repo list
@@ -60,7 +60,7 @@ collisions before assigning).
   CI templates, the hosted config sync store.
 - `amber-template` — scaffold repo, pre-wired with `agent-mcp-py`, Docker, CI,
   backups. **This repo is a clone of it.**
-- `lucidity` — Electron shell.
+- `Aperture` — Electron shell.
 - Individual app repos (`finance-agent`, `outpost`, etc.) — each standalone, each
   optionally MCP-enabled.
 - `freecallme` — existing Next.js/Vercel/Supabase app, **not rewritten**; gets a small
@@ -75,11 +75,11 @@ collisions before assigning).
   it gets an MCP server written in TypeScript (`@modelcontextprotocol/sdk`) as a
   sidecar, not a port to Python. MCP is the interop layer specifically so language
   doesn't have to match everywhere — only the protocol does.
-- **Lucidity** is Electron + React, frontend-only, not itself an MCP server.
+- **Aperture** is Electron + React, frontend-only, not itself an MCP server.
 - **Registry / service discovery** is not a static YAML file — it's a small hosted sync
-  store that Lucidity edits through a UI and every headless agent reads directly.
-  Lucidity's on-device storage is a cache; it is never the only copy, since headless
-  services must work even when Lucidity isn't open.
+  store that Aperture edits through a UI and every headless agent reads directly.
+  Aperture's on-device storage is a cache; it is never the only copy, since headless
+  services must work even when Aperture isn't open.
 
 ## Conventions every app must follow
 
