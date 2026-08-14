@@ -1,0 +1,56 @@
+# Local development stack: the app with hot reload, and its Postgres.
+#
+# Production overlays this file rather than replacing it:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dev
+    env_file: .env
+    environment:
+      # Overrides .env: inside the network the database is `db`, not localhost.
+      # Compose merges this on top, so a developer's .env needs no Docker-specific
+      # edit that would then break their local uvicorn.
+      APP_DATABASE_URL: postgresql+asyncpg://postgres:dev@db:5432/app_dev
+      APP_MCP_USAGE_DB_PATH: /srv/data/agent_mcp.db
+    ports:
+      - "8000:8000"
+    volumes:
+      # Source bind mount: this is what makes --reload useful.
+      - .:/srv
+      # Anonymous volume so the image's installed package metadata is not
+      # shadowed by the host checkout.
+      - /srv/app.egg-info
+      # The usage log is SQLite on disk; without this it dies with the container.
+      - usage_data:/srv/data
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16.10-bookworm
+    environment:
+      POSTGRES_PASSWORD: dev
+      POSTGRES_DB: app_dev
+    ports:
+      # Exposed for psql and for running alembic from the host. The prod overlay
+      # removes this.
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      # depends_on: service_healthy gates the app on this, so the app never
+      # starts against a database still running its init scripts.
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app_dev"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  usage_data:

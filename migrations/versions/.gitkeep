@@ -1,0 +1,6 @@
+# Alembic revisions land here.
+#
+# Generate the first one against a running database:
+#   make migrate-revision m="create items"
+# then review the generated file before committing it — autogenerate is a good
+# first draft and a bad final answer, particularly around index and type changes.

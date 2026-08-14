@@ -1,0 +1,77 @@
+[project]
+name = "unnamed-agent"
+version = "0.1.0"
+description = "Scaffold for an app in the Amber ecosystem — FastAPI + Postgres, optionally exposing itself over MCP."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    # Settings. One prefix for the whole app — see app/config.py on why the
+    # embedded libraries are configured by injection rather than their own env.
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "python-dotenv>=1.0",
+    # Postgres. asyncpg is the driver the DATABASE_URL assumes
+    # (postgresql+asyncpg://); swapping it means changing that URL too.
+    "sqlalchemy[asyncio]>=2.0",
+    "asyncpg>=0.29",
+    "alembic>=1.13",
+    # The convention layer for this app's own MCP server: bearer auth, the
+    # conversation-depth guard, per-call usage logging and sync-store
+    # registration all arrive with the decorators. Pinned by commit SHA rather
+    # than tag because the repo is not tagged yet — switch to @v0.1.0 when it is.
+    "agent-mcp-py @ git+https://github.com/Johonnyy/agent-mcp-py@793a449",
+    # Uncomment only if this app needs its own agentic loop (stream -> tool call
+    # -> execute -> repeat) rather than merely *exposing* itself over MCP. Most
+    # apps do not: they publish tools and let Amber or agent-spawner do the
+    # thinking. Adding it also means building agent_runtime.Settings by
+    # injection, exactly as app/mcp.py does for agent_mcp.
+    # "agent-runtime[mcp] @ git+https://github.com/Johonnyy/agent-runtime@8bd6ae6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    # TestClient's transport, and the client used to poke /agent/usage in tests.
+    "httpx>=0.27",
+    # Lets the unit suite run against SQLite in memory, so `pytest` needs no
+    # Postgres. CI's service container covers the real asyncpg driver.
+    "aiosqlite>=0.20",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+# Flat layout: this is an app, not a distributable library. The sibling
+# libraries (agent-mcp-py, agent-runtime) use src/ for that reason; apps do not.
+include = ["app*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+# No sibling repo carries lint config yet — this is a new introduction, and
+# deleting the section is harmless if you disagree with it. CI runs it because a
+# template with a lint job and nothing to lint is worse than either alternative.
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C4"]
+
+[tool.ruff.lint.flake8-bugbear]
+# `def handler(x = Depends(...))` is how FastAPI declares dependencies — the
+# call in the default is the entire mechanism, not the mutable-default bug B008
+# exists to catch.
+extend-immutable-calls = [
+    "fastapi.Body",
+    "fastapi.Depends",
+    "fastapi.Header",
+    "fastapi.Path",
+    "fastapi.Query",
+]
