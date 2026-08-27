@@ -2,7 +2,16 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # This repo's default branch is `master`, not `main`. It said `main` from the
+    # day it was copied from a template that assumed otherwise, so pushes matched
+    # nothing and CI never ran once — no failure, no red X, just silence, which is
+    # the worst shape this bug can have. Bloom's ci.yml documents being bitten by
+    # exactly the same thing.
+    #
+    # A repo scaffolded FROM this template must set this to its own default branch,
+    # here and in release.yml. Commit-based versioning makes the branch name
+    # load-bearing: it is what "a new version" is now defined against.
+    branches: [master]
   pull_request:
 
 concurrency:

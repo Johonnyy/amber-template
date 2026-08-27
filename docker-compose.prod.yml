@@ -8,10 +8,16 @@ services:
   app:
     build:
       dockerfile: docker/Dockerfile
-    # Pinned tag, never `latest` — otherwise a restart silently changes the
-    # running code and there is nothing to roll back to. Watchtower moves this
-    # forward; set it to the tag your CI publishes.
-    image: ghcr.io/johonnyy/unnamed-agent:0.1.0
+    # Pinned to a COMMIT, never `latest` and never a moving tag — otherwise a
+    # restart silently changes the running code and there is nothing to roll back
+    # to. release.yml publishes `sha-<40hex>` for every commit on the default
+    # branch that passes tests, and this is set by
+    # `deploy/update-app.sh <app> --to <sha>` (or Aperture's Update button).
+    #
+    # SCAFFOLD PLACEHOLDER: all-zero, so it is obviously not a real commit and
+    # fails loudly at preflight rather than pulling something plausible. Replace
+    # both the app name and the tag when you name this app.
+    image: ghcr.io/johonnyy/unnamed-agent:sha-0000000000000000000000000000000000000000
     # `!override` replaces the dev list rather than merging into it. Without it
     # Compose keeps the development bind mount of the host checkout over /srv,
     # and production silently runs whatever source happens to be on the server

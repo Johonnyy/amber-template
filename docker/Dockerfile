@@ -26,6 +26,22 @@ ENV PATH="/opt/venv/bin:$PATH"
 # so an ordinary source edit does not re-clone the git dependencies.
 COPY pyproject.toml ./
 COPY app/__init__.py ./app/
+
+# THE CACHE-BUST. pyproject pins agent-mcp-py (and agent-runtime, if you uncomment
+# it) to `@main`. That string never changes — and the layer above is cached *until
+# pyproject.toml changes*, which is precisely the condition that no longer moves. A
+# build whose only change is a library commit would be a cache hit, ship stale
+# library code, succeed, and say nothing.
+#
+# The resolved commits arrive as build args and are written above the install. An
+# ARG a RUN references is part of that layer's cache key, so a moved library
+# invalidates this and everything after it. CI fills these with `git ls-remote`;
+# the `main` defaults keep a hand-run `docker build` working, at the cost of caching.
+ARG AGENT_RUNTIME_SHA=main
+ARG AGENT_MCP_SHA=main
+RUN echo "agent-runtime $AGENT_RUNTIME_SHA" > /opt/venv/.dep-lock \
+    && echo "agent-mcp-py  $AGENT_MCP_SHA"  >> /opt/venv/.dep-lock
+
 RUN pip install .
 
 COPY . .

@@ -18,15 +18,21 @@ dependencies = [
     "alembic>=1.13",
     # The convention layer for this app's own MCP server: bearer auth, the
     # conversation-depth guard, per-call usage logging and sync-store
-    # registration all arrive with the decorators. Pinned by commit SHA rather
-    # than tag because the repo is not tagged yet — switch to @v0.1.0 when it is.
-    "agent-mcp-py @ git+https://github.com/Johonnyy/agent-mcp-py@793a449",
+    # registration all arrive with the decorators.
+    #
+    # Pinned to the DEFAULT BRANCH, not a tag and not a SHA. Neither library is
+    # tagged, and hand-bumping a SHA per test was the tax this replaced: a commit on
+    # `main` that passes that repo's CI is the release. The catch, and it is silent:
+    # pip leaves an already-satisfied requirement alone, so a moved branch is NOT
+    # picked up by a plain `pip install`. docker/Dockerfile's AGENT_*_SHA build args
+    # are what force it — change these lines and that one together.
+    "agent-mcp-py @ git+https://github.com/Johonnyy/agent-mcp-py@main",
     # Uncomment only if this app needs its own agentic loop (stream -> tool call
     # -> execute -> repeat) rather than merely *exposing* itself over MCP. Most
     # apps do not: they publish tools and let Amber or agent-spawner do the
     # thinking. Adding it also means building agent_runtime.Settings by
     # injection, exactly as app/mcp.py does for agent_mcp.
-    # "agent-runtime[mcp] @ git+https://github.com/Johonnyy/agent-runtime@8bd6ae6",
+    # "agent-runtime[mcp] @ git+https://github.com/Johonnyy/agent-runtime@main",
 ]
 
 [project.optional-dependencies]

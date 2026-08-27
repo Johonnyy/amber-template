@@ -1,0 +1,133 @@
+# Publishes this app's container image to GHCR on every commit to the default branch.
+# Copied from amber-infra/ci-templates/release.yml.
+#
+# SCAFFOLD — CHANGE THESE WHEN YOU NAME THE APP:
+#   * `branches:` below, to this repo's actual default branch
+#   * `images:` in the metadata step, from `unnamed-agent`
+#   * `docker-compose.prod.yml`'s image line, to match
+#
+# THE VERSION IS THE COMMIT. There are no `v*` tags and no version bumps: a commit on
+# the default branch that passes tests is a release, published as
+# `ghcr.io/<owner>/<app>:sha-<40hex>`. That tag is unique per commit and can never
+# move, which is why exact-pinning still means what it always meant — the moving-tag
+# refusal in update-app.sh, the deploy journal's rollback (it keys on distinct image
+# references) and `pull` being a no-op on an exact tag all still hold.
+#
+# Publishing only. It deliberately does NOT deploy: a green build is not a decision
+# to run something on a server. Deploying means bumping the pin in the compose file
+# and running `docker compose up -d`, or deploy/rollback.sh.
+name: release
+
+on:
+  push:
+    # `master` is THIS repo's default branch. A repo scaffolded from it must set its
+    # own — see the note in ci.yml about the copied `main` that meant CI never ran.
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  # A red commit must not publish. Under the tag scheme, cutting the tag was the
+  # human gate; every push building means that gate has to be a job.
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.10-bookworm
+        env:
+          POSTGRES_PASSWORD: dev
+          POSTGRES_DB: app_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app_dev"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - run: ruff check .
+      - env:
+          APP_DATABASE_URL: postgresql+asyncpg://postgres:dev@localhost:5432/app_dev
+        run: pytest -q
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Resolve what `@main` means RIGHT NOW for each library. Both libraries are on
+      # `main` regardless of this repo's own default branch — it is per repo.
+      #
+      # Without this the build is silently wrong: pyproject pins `@main`, that string
+      # never changes, and docker/Dockerfile's dependency layer is cached *until
+      # pyproject.toml changes* — a condition that under a branch pin never fires. A
+      # build whose only change is a library commit would hit cache, ship stale
+      # library code, and report success.
+      - id: deps
+        run: |
+          for repo in agent-runtime agent-mcp-py; do
+            sha="$(git ls-remote "https://github.com/${{ github.repository_owner }}/$repo" HEAD | cut -f1)"
+            [ -n "$sha" ] || { echo "::error::could not resolve $repo HEAD"; exit 1; }
+            echo "${repo//-/_}=$sha" >> "$GITHUB_OUTPUT"
+          done
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/unnamed-agent
+          # latest=false is NOT optional. The rule in this ecosystem is that no
+          # server ever runs a moving tag it did not opt into — amber-infra ci.yml's
+          # compose check enforces the other end of that.
+          flavor: latest=false
+          # Commit only. `type=semver` on a branch push produces nothing at all, so
+          # leaving the old patterns in would have meant a quietly untagged image.
+          tags: |
+            type=sha,format=long
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./docker/Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            SOURCE_COMMIT=${{ github.sha }}
+            AGENT_RUNTIME_SHA=${{ steps.deps.outputs.agent_runtime }}
+            AGENT_MCP_SHA=${{ steps.deps.outputs.agent_mcp_py }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deployment note
+        run: |
+          {
+            echo "### Published, not deployed"
+            echo ""
+            echo '`ghcr.io/${{ github.repository_owner }}/unnamed-agent:sha-${{ github.sha }}`'
+            echo ""
+            echo "Built against:"
+            echo "- agent-runtime \`${{ steps.deps.outputs.agent_runtime }}\`"
+            echo "- agent-mcp-py \`${{ steps.deps.outputs.agent_mcp_py }}\`"
+            echo ""
+            echo "To roll this out:"
+            echo '`deploy/update-app.sh <app> --to sha-${{ github.sha }}`'
+          } >> "$GITHUB_STEP_SUMMARY"
